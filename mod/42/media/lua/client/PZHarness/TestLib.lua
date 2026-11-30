@@ -313,11 +313,8 @@ end
 
 -- The runner's validate of a registered test: its failures (a malformed opt-out, the runner's
 -- timeout, a cleared action queue, a missing fixture, or spec.validate's), then spec.cleanup and
--- the undos. Leaves the failures in `entry.failures` and the test's wall time, from its run to the
--- end of its undos, in `entry.seconds`, and returns whether the test passed. The verdict is
--- printed here only when the harness runner isn't running the test (Report.runnerOwnsVerdicts),
--- since the runner adds what its leak check finds first.
-local function validateEntry(entry, name, spec, problem)
+-- the undos. Returns the failures and wall time to whichever runner requested the result.
+local function validateEntry(entry, spec, problem)
     local self = entry.state or { undo = {}, missing = { "a run before validate" } }
     entry.state = nil
     expect, expectNear, expectEqual, failures = PZHarness.Checks.new()
@@ -344,12 +341,7 @@ local function validateEntry(entry, name, spec, problem)
         spec.cleanup(self)
     end
     Runtime.finish(self, failures)
-    entry.seconds = self.startedMs and (getTimestampMs() - self.startedMs) / 1000 or 0
-    entry.failures = failures
-    if not Report.runnerOwnsVerdicts then
-        Report.verdict(name, failures, entry.seconds)
-    end
-    return #failures == 0
+    return failures, self.startedMs and (getTimestampMs() - self.startedMs) / 1000 or 0
 end
 
 -- The test file registering a test: the innermost file on the call stack whose name has "Tests",
@@ -385,7 +377,13 @@ function T.test(name, spec)
         -- The file's name, which "@<file>" selects (Schedule.lua).
         file = definingFile(),
         run = function(entry) runEntry(entry, name, spec, problem) end,
-        validate = function(entry) return validateEntry(entry, name, spec, problem) end,
+        harnessResult = function(entry) return validateEntry(entry, spec, problem) end,
+        -- Vanilla wants a boolean now; Schedule takes the result and adds its leak check first.
+        validate = function(entry)
+            local found, seconds = entry:harnessResult()
+            Report.verdict(name, found, seconds)
+            return #found == 0
+        end,
     }
 end
 

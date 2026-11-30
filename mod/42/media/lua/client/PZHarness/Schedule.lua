@@ -223,16 +223,20 @@ local function finishCurrentTest(state)
             PZHarness.Test.describeAction(queue[1]))
         ISTimedActionQueue.clear(player)
     end
-    local passed = not current.validate or current:validate()
+    local failures, seconds
+    if current.harnessResult then
+        failures, seconds = current:harnessResult()
+    else
+        local passed = not current.validate or current:validate()
+        failures = current.failures or (passed and {} or { "validate failed" })
+        seconds = current.seconds
+    end
     state.current = nil
     state.doneMs = getTimestampMs()
     PZHarness.Trace.observe(state.name, nil, state.ticks)
     PZHarness.Trace.test(state.name, state.testStartMs, state.doneMs, state.ticks - state.testStartTicks)
-    -- TestLib's validate leaves its failures and the test's time; a test registered some other way
-    -- has only its verdict.
-    local seconds = current.seconds or (state.doneMs - state.testStartMs) / 1000
-    state.verdict = { name = state.name, seconds = seconds,
-        failures = current.failures or (passed and {} or { "validate failed" }) }
+    seconds = seconds or (state.doneMs - state.testStartMs) / 1000
+    state.verdict = { name = state.name, seconds = seconds, failures = failures }
     table.insert(state.times, { name = state.name, seconds = seconds,
         serverSeconds = (PZHarness.ServerCalls.waitedMs() - state.testServerMs) / 1000 })
     ISBuildMenu.cheat = state.wasCheat
@@ -372,7 +376,6 @@ end
 -- The run's SKIP, REPEAT, SLOWEST and TIME lines, then DONE, whose failed count takes in the
 -- failures that came after their tests' verdicts.
 local function finishRun(state)
-    Report.runnerOwnsVerdicts = false
     PZHarness.Trace.stop()
     state.gapMs = state.gapMs + getTimestampMs() - state.doneMs
     for _, skip in ipairs(state.skipped) do
@@ -432,7 +435,6 @@ function Schedule.runTests(selection, onDone)
     if run.trace ~= nil and run.trace ~= "" then
         PZHarness.Trace.start()
     end
-    Report.runnerOwnsVerdicts = true
     local startedMs = getTimestampMs()
     -- `start` holds where the current test started, as numbers: the square object itself goes back
     -- to the pool when a test takes the character far enough for its chunk to unload, and comes
