@@ -263,9 +263,13 @@ function Stage.pushClosestZoom()
         return
     end
     local core = getCore()
-    savedZoomLevels = { core:getOptionZoomLevels1x(), core:getOptionZoomLevels2x() }
-    core:setOptionZoomLevels1x(savedZoomLevels[1] .. ";" .. CLOSEST_ZOOM)
-    core:setOptionZoomLevels2x(savedZoomLevels[2] .. ";" .. CLOSEST_ZOOM)
+    local levels = core:getOptionZoomLevels2x()
+    -- An empty list enables all the game's levels, including the closest.
+    if not levels or levels == "" or (";" .. levels .. ";"):find(";" .. CLOSEST_ZOOM .. ";", 1, true) then
+        return
+    end
+    savedZoomLevels = levels
+    core:setOptionZoomLevels2x(levels .. ";" .. CLOSEST_ZOOM)
     core:zoomLevelsChanged()
 end
 
@@ -274,8 +278,7 @@ function Stage.popClosestZoom()
         return
     end
     local core = getCore()
-    core:setOptionZoomLevels1x(savedZoomLevels[1])
-    core:setOptionZoomLevels2x(savedZoomLevels[2])
+    core:setOptionZoomLevels2x(savedZoomLevels)
     core:zoomLevelsChanged()
     savedZoomLevels = nil
 end
